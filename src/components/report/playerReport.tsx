@@ -18,6 +18,7 @@ import { scanReportGames } from "./reportScan"
 import type { ScanCurrentGame } from "./reportScan"
 import ReportCalendar from "./reportCalendar"
 import ReportResults from "./reportResults"
+import RatingCompare from "./ratingCompare"
 import { formatReportDate, formatReportDay, formatReportDayKey, formatTimeRemaining } from "./format"
 
 type ReportStatus = "idle" | "fetching" | "starting" | "analyzing" | "done" | "empty"
@@ -142,7 +143,7 @@ export default function PlayerReport() {
         setCalendarLoadingMonth(month)
         setCalendarFailedMonth(null)
 
-        void fetchReportMonthDayCounts(archive, controller.signal)
+        void fetchReportMonthDayCounts(archive, controller.signal, { username: calendarPlayer, timeClass })
             .then(dayCounts => {
                 setCalendarCounts(previous => {
                     const merged = { ...previous }
@@ -160,7 +161,7 @@ export default function PlayerReport() {
                 if (calendarRequestRef.current === month) calendarRequestRef.current = null
                 setCalendarLoadingMonth(current => current === month ? null : current)
             })
-    }, [calendarArchives])
+    }, [calendarArchives, calendarPlayer, timeClass])
 
     // Load the player's months before any scan, so the calendar is ready from
     // the form. A day or week picked there scans only that window.
@@ -254,11 +255,23 @@ export default function PlayerReport() {
     }
 
     function changeTimeClass(nextTimeClass: string) {
+        if (nextTimeClass === timeClass) return
+
         setTimeClass(nextTimeClass)
         localStorage.setItem("reportTimeClass", nextTimeClass)
 
         // A cached range scan was made for the old time class.
         rangeScanRef.current = null
+
+        // Calendar day counts follow the time class, so reload the shown month.
+        if (calendarPlayer) {
+            calendarAbortRef.current?.abort()
+            calendarRequestRef.current = null
+            setCalendarCounts({})
+            setCalendarLoaded({})
+            setCalendarLoadingMonth(null)
+            setCalendarFailedMonth(null)
+        }
     }
 
     function cancelReport() {
@@ -463,11 +476,23 @@ export default function PlayerReport() {
     function resumeLastScan() {
         if (running || !lastScan) return
 
+        const resumeTimeClass = lastScan.timeClass ?? "all"
+
         setUsername(lastScan.username)
         setRange(lastScan.range)
         setDepth(lastScan.depth)
-        setTimeClass(lastScan.timeClass ?? "all")
-        void startReport(lastScan.username, lastScan.range, null, lastScan.depth, lastScan.timeClass ?? "all")
+        setTimeClass(resumeTimeClass)
+
+        if (calendarPlayer && resumeTimeClass !== timeClass) {
+            calendarAbortRef.current?.abort()
+            calendarRequestRef.current = null
+            setCalendarCounts({})
+            setCalendarLoaded({})
+            setCalendarLoadingMonth(null)
+            setCalendarFailedMonth(null)
+        }
+
+        void startReport(lastScan.username, lastScan.range, null, lastScan.depth, resumeTimeClass)
     }
 
     function retrySkipped() {
@@ -570,7 +595,7 @@ export default function PlayerReport() {
 
                 <p className="text-xs text-foregroundGrey">
                     Every standard game in the selected range is scanned at depth {depth} and saved in this browser.
-                    The Time class buttons limit the report to bullet, blitz or rapid games; All keeps every time class.
+                    The Time class buttons limit the report and the calendar counts to bullet, blitz or rapid games; All keeps every time class.
                     The Game calendar button loads the player&apos;s months before a scan, so you can pick a day or a week first.
                     A day or week picked there scans only its own games in the report list. A one-day report estimates the {SKILL_WINDOW_DAYS}-day skill window from that day and the win/loss results of earlier games, without scanning them. A week or a full range also scans the earlier games the skill index needs, just like the all-time graph.
                     A repeat range or a calendar day from an earlier scan is not searched again.
@@ -701,6 +726,8 @@ export default function PlayerReport() {
                     onRetrySkipped={retrySkipped}
                 />
             ) : ""}
+
+            <RatingCompare />
         </div>
     )
 }

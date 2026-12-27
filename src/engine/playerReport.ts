@@ -396,13 +396,29 @@ export async function fetchReportArchives(player: string, signal: AbortSignal): 
     return archives.sort((a, b) => a.month.localeCompare(b.month))
 }
 
-export async function fetchReportMonthDayCounts(archive: ReportArchive, signal: AbortSignal): Promise<Record<string, number>> {
+export async function fetchReportArchiveGames(archive: ReportArchive, signal: AbortSignal): Promise<ChessComGame[]> {
+    const response = await fetchJsonCached<{ games: ChessComGame[] }>(archive.url, signal)
+    return Array.isArray(response.games) ? response.games : []
+}
+
+export interface ReportDayCountOptions {
+    // Use the same filters as the report scan, so each day count matches the
+    // games that a day or week report will scan.
+    username?: string,
+    timeClass?: string,
+}
+
+export async function fetchReportMonthDayCounts(archive: ReportArchive, signal: AbortSignal, options: ReportDayCountOptions = {}): Promise<Record<string, number>> {
     const response = await fetchJsonCached<{ games: ChessComGame[] }>(archive.url, signal)
     const games = Array.isArray(response.games) ? response.games : []
     const counts: Record<string, number> = {}
+    const player = options.username?.trim()
+    const timeClass = options.timeClass && options.timeClass !== "all" ? options.timeClass : null
 
     for (const game of games) {
         if (!isStandardGame(game)) continue
+        if (player && !isPlayerGame(game, player)) continue
+        if (timeClass && game.time_class !== timeClass) continue
 
         const key = reportDayKey(game.end_time * 1000)
         counts[key] = (counts[key] ?? 0) + 1

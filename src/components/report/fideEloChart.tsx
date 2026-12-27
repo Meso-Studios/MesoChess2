@@ -30,8 +30,14 @@ function resultDotClass(result: "win" | "loss" | "draw") {
 }
 
 export function getEloScale(values: number[]) {
-    const rawLow = Math.min(...values)
-    const rawHigh = Math.max(...values)
+    if (!values.length) return { low: 0, high: 1, ticks: [] }
+
+    let rawLow = values[0]
+    let rawHigh = values[0]
+    for (const value of values) {
+        if (value < rawLow) rawLow = value
+        if (value > rawHigh) rawHigh = value
+    }
     const padding = Math.max((rawHigh - rawLow) * 0.25, 30)
     let low = rawLow - padding
     let high = rawHigh + padding
