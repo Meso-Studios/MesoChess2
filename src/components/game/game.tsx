@@ -545,7 +545,7 @@ export default function Game() {
         }
     }
 
-    async function handleFEN(fen: string) {
+    async function handleFEN(fen: string, startInSandbox = false) {
         const FEN_ERROR = ['Error reading FEN', 'Please, provide a valid FEN.']
         const controller = new AbortController()
         const signal = controller.signal
@@ -633,17 +633,19 @@ export default function Game() {
 
         setGame([move])
         setPageState('analyzeCustom')
+        setSandbox(startInSandbox)
+        if (startInSandbox) setTab('moves')
         setAnalysisStep({ current: 0, total: 0 })
     }
 
     useEffect(() => {
-        const { format, string } = data
+        const { format, string, sandbox: startInSandbox } = data
         switch (format) {
             case "pgn":
                 handlePGN(string, depth)
                 break
             case "fen":
-                handleFEN(string)
+                handleFEN(string, Boolean(startInSandbox))
                 break
         }
     }, [data])

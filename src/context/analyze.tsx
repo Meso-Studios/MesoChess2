@@ -12,6 +12,8 @@ export type players = {
 export interface Data {
     format: "pgn" | "fen",
     string: string,
+    // Start the loaded FEN straight in sandbox mode.
+    sandbox?: boolean,
 }
 
 export interface SandboxActions {
@@ -169,6 +171,19 @@ export default function AnalyzeContextProvider(props: { children: React.ReactNod
 
     useEffect(() => {
         return () => analyzeControllerRef.current.abort()
+    }, [])
+
+    // A sandbox setup passes its FEN in the URL. Load it once and clean the URL.
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search)
+        const fen = params.get("sandbox")
+        if (!fen) return
+
+        params.delete("sandbox")
+        const query = params.toString()
+        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`)
+
+        setData({ format: "fen", string: fen, sandbox: true })
     }, [])
 
     // Moving through the game from game controls opens the Moves tab.

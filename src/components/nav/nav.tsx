@@ -12,6 +12,7 @@ import Star from "../svg/star"
 import Puzzle from "../svg/puzzle"
 import Book from "../svg/book"
 import Lens from "../svg/lens"
+import BoardIcon from "../svg/boardIcon"
 
 export const DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=S8SWJBNYZ2WFW"
 
@@ -109,6 +110,10 @@ export default function Nav() {
                     <Link draggable={false} prefetch={false} href="/openings" aria-label="Opening explorer" title="Opening explorer" onMouseEnter={() => setOpenedMenu(null)} className="group text-lg outline-none font-bold navTop:px-3 navTop:py-2 p-1.5 hover:bg-backgroundBoxHover hover:text-foregroundHighlighted transition-colors flex flex-row gap-2">
                         <Book class="fill-foregroundGrey group-hover:fill-foregroundHighlighted transition-colors" size={30} />
                         <div className="h-fit w-fit reduceNav:block hidden">Openings</div>
+                    </Link>
+                    <Link draggable={false} prefetch={false} href="/sandbox" aria-label="Sandbox setup" title="Sandbox setup" onMouseEnter={() => setOpenedMenu(null)} className="group text-lg outline-none font-bold navTop:px-3 navTop:py-2 p-1.5 hover:bg-backgroundBoxHover hover:text-foregroundHighlighted transition-colors flex flex-row gap-2">
+                        <BoardIcon class="fill-foregroundGrey group-hover:fill-foregroundHighlighted transition-colors" size={30} />
+                        <div className="h-fit w-fit reduceNav:block hidden">Sandbox</div>
                     </Link>
                 </div>
                 <div className="flex navTop:flex-col flex-row text-sm font-bold navTop:w-full navTop:h-fit">
