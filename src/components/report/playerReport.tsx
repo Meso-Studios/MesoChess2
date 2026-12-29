@@ -18,7 +18,6 @@ import { scanReportGames } from "./reportScan"
 import type { ScanCurrentGame } from "./reportScan"
 import ReportCalendar from "./reportCalendar"
 import ReportResults from "./reportResults"
-import RatingCompare from "./ratingCompare"
 import { formatReportDate, formatReportDay, formatReportDayKey, formatTimeRemaining } from "./format"
 
 type ReportStatus = "idle" | "fetching" | "starting" | "analyzing" | "done" | "empty"
@@ -726,8 +725,6 @@ export default function PlayerReport() {
                     onRetrySkipped={retrySkipped}
                 />
             ) : ""}
-
-            <RatingCompare />
         </div>
     )
 }

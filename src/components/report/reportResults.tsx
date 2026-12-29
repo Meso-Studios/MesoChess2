@@ -250,7 +250,6 @@ export default function ReportResults(props: {
                     ["time-classes", "Time classes"],
                     ["charts", "Charts"],
                     ["compare", "Compare"],
-                    ["rating-compare", "Elo compare"],
                     ["move-types", "Move types"],
                     ["metrics", "Stats"],
                     ["best-game", "Best and worst"],

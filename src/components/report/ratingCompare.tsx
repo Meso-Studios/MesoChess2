@@ -6,22 +6,22 @@ import { fetchPlayerRatingHistory, RATING_RANGES, RATING_TIME_CLASSES } from "@/
 import type { PlayerRatingHistory, RatingPoint, RatingRange, RatingTimeClass } from "@/engine/ratingHistory"
 import { formatReportDate } from "./format"
 import { getEloScale } from "./fideEloChart"
+import { buildSmoothSkillPath } from "./skillCurve"
 
 export const RATING_COMPARE_COLORS = [
-    "var(--backgroundBoxBoxHighlightedHover)",
-    "var(--highlightGreat)",
-    "var(--highlightTerminalBrilliant)",
-    "var(--highlightTacticalBrilliant)",
+    "#57c7e3",
+    "#81b64c",
+    "#e8b53b",
+    "#c4a7f5",
 ]
 
 const MIN_PLAYERS = 2
 const MAX_PLAYERS = 4
-const HEIGHT = 260
-const PADDING_LEFT = 46
-const PADDING_RIGHT = 14
-const PADDING_TOP = 16
-const PADDING_BOTTOM = 26
-const ALL_DOTS_LIMIT = 120
+const HEIGHT = 280
+const PADDING_LEFT = 42
+const PADDING_RIGHT = 12
+const PADDING_TOP = 18
+const PADDING_BOTTOM = 30
 
 interface AppliedCompare {
     players: PlayerRatingHistory[],
@@ -35,10 +35,6 @@ function colorFor(index: number) {
 
 function clamp(value: number, min: number, max: number) {
     return Math.min(Math.max(value, min), max)
-}
-
-function signed(value: number) {
-    return `${value >= 0 ? "+" : ""}${value}`
 }
 
 function useContainerWidth() {
@@ -160,30 +156,62 @@ function RatingHistoryChart(props: { compare: AppliedCompare }) {
         ? `${formatReportDate(activeTime)} · ${activeRatings.map(entry => `${entry.player.username}: ${entry.rating !== null ? entry.rating : "—"}`).join(" · ")}`
         : `${timeClassLabel} ratings`
 
+    const baseY = HEIGHT - PADDING_BOTTOM
+    const series = players.map((player, index) => {
+        const color = colorFor(index)
+        const coords = player.points.map(point => ({ x: getX(point.time), y: getY(point.rating) }))
+        const line = buildSmoothSkillPath(coords)
+        const first = coords[0]
+        const last = coords[coords.length - 1]
+        const area = coords.length >= 2 && line
+            ? `${line} L ${last.x.toFixed(2)} ${baseY} L ${first.x.toFixed(2)} ${baseY} Z`
+            : ""
+
+        return { player, index, color, coords, line, area }
+    })
+
+    const tiles = players.map((player, index) => {
+        const first = player.points[0]
+        const latest = player.points[player.points.length - 1]
+        const delta = first && latest ? latest.rating - first.rating : null
+
+        return { player, index, color: colorFor(index), first, latest, delta }
+    })
+
     return (
-        <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-2 min-w-0">
+        <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-3 min-w-0">
             <div className="flex flex-row flex-wrap justify-between items-baseline gap-2">
-                <h3 className="font-extrabold text-lg text-foreground">Chess.com rating over time</h3>
+                <h2 className="font-extrabold text-lg text-foreground">Chess.com rating over time</h2>
                 <span className="text-xs text-foregroundGrey">{activeLabel}</span>
             </div>
             <p className="text-[11px] text-foregroundGrey leading-snug">
                 Real Chess.com {timeClassLabel.toLowerCase()} ratings from rated standard games, {rangeLabel.toLowerCase()}. Each point is the rating on a Chess.com game record, not the estimated playing Elo from move accuracy.
             </p>
-            <div className="flex flex-row flex-wrap gap-x-4 gap-y-1 text-xs">
-                {players.map((player, index) => {
-                    const latest = player.points[player.points.length - 1]
-
-                    return (
-                        <span key={player.username} className="inline-flex flex-row items-center gap-1.5 min-w-0">
-                            <span className="h-[3px] w-4 min-w-[16px] rounded-full" style={{ backgroundColor: colorFor(index) }} />
-                            <span className="truncate max-w-[170px] font-bold text-foreground" title={player.username}>{player.username}</span>
-                            <span className="text-foregroundGrey">{latest ? latest.rating : "no games"}</span>
-                        </span>
-                    )
-                })}
-            </div>
             {hasData ? (
                 <>
+                    <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+                        {tiles.map(tile => (
+                            <div key={tile.player.username} className="bg-backgroundBoxBox rounded-borderRoundness px-3 py-2.5 flex flex-col gap-1 min-w-0">
+                                <span className="inline-flex flex-row items-center gap-1.5 min-w-0">
+                                    <span className="h-2 w-2 min-w-[8px] rounded-full" style={{ backgroundColor: tile.color }} />
+                                    <span className="truncate text-xs font-bold text-foregroundGrey" title={tile.player.username}>{tile.player.username}</span>
+                                </span>
+                                <span className="flex flex-row flex-wrap items-baseline gap-x-1.5 gap-y-0">
+                                    <span className="text-3xl font-extrabold leading-none text-foreground">{tile.latest ? tile.latest.rating : "—"}</span>
+                                    {tile.latest && tile.delta !== null ? (
+                                        <span className={`text-sm font-extrabold whitespace-nowrap ${tile.delta > 0 ? "text-winGreen" : tile.delta < 0 ? "text-lossRed" : "text-foregroundGrey"}`}>
+                                            {tile.delta > 0 ? `↑ ${tile.delta}` : tile.delta < 0 ? `↓ ${Math.abs(tile.delta)}` : "0"}
+                                        </span>
+                                    ) : ""}
+                                </span>
+                                <span className="text-[11px] text-foregroundGrey truncate">
+                                    {tile.first && tile.latest
+                                        ? `${tile.first.rating} → ${tile.latest.rating} · ${tile.player.points.length} rated ${timeClassLabel.toLowerCase()} ${tile.player.points.length === 1 ? "game" : "games"}`
+                                        : `no rated ${timeClassLabel.toLowerCase()} games in this range`}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
                     <div ref={containerRef} className="w-full">
                         <svg
                             width={width}
@@ -197,50 +225,99 @@ function RatingHistoryChart(props: { compare: AppliedCompare }) {
                             onClick={hoverEvent}
                             onKeyDown={handleKeyDown}
                         >
+                            <defs>
+                                {series.map(entry => (
+                                    <linearGradient key={`gradient-${entry.index}`} id={`rating-area-${entry.index}`} x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor={entry.color} stopOpacity={0.42} />
+                                        <stop offset="70%" stopColor={entry.color} stopOpacity={0.08} />
+                                        <stop offset="100%" stopColor={entry.color} stopOpacity={0} />
+                                    </linearGradient>
+                                ))}
+                            </defs>
                             {scale.ticks.map(tick => (
                                 <g key={tick}>
-                                    <line x1={PADDING_LEFT} y1={getY(tick)} x2={width - PADDING_RIGHT} y2={getY(tick)} className="stroke-foregroundGrey opacity-20 stroke-1" />
-                                    <text x={PADDING_LEFT - 6} y={getY(tick) + 3} textAnchor="end" fontSize={9} className="fill-foregroundGrey">{tick}</text>
+                                    <line
+                                        x1={PADDING_LEFT}
+                                        y1={getY(tick)}
+                                        x2={width - PADDING_RIGHT}
+                                        y2={getY(tick)}
+                                        stroke="var(--foregroundGrey)"
+                                        strokeOpacity={0.22}
+                                        strokeWidth={1}
+                                        strokeDasharray="3 6"
+                                    />
+                                    <text x={PADDING_LEFT - 8} y={getY(tick) + 3} textAnchor="end" fontSize={10} fill="var(--foregroundGrey)">{tick}</text>
                                 </g>
                             ))}
-                            {players.map((player, index) => player.points.length >= 2 ? (
-                                <polyline
-                                    key={`line-${player.username}`}
-                                    points={player.points.map(point => `${getX(point.time)},${getY(point.rating)}`).join(" ")}
+                            {[0, 0.5, 1].map(fraction => (
+                                <line
+                                    key={`column-${fraction}`}
+                                    x1={PADDING_LEFT + fraction * innerWidth}
+                                    y1={PADDING_TOP}
+                                    x2={PADDING_LEFT + fraction * innerWidth}
+                                    y2={baseY}
+                                    stroke="var(--foregroundGrey)"
+                                    strokeOpacity={0.14}
+                                    strokeWidth={1}
+                                    strokeDasharray="3 6"
+                                />
+                            ))}
+                            {series.map(entry => entry.area ? (
+                                <path key={`area-${entry.index}`} d={entry.area} fill={`url(#rating-area-${entry.index})`} />
+                            ) : "")}
+                            {series.map(entry => entry.player.points.length >= 2 && entry.line ? (
+                                <path
+                                    key={`line-${entry.index}`}
+                                    d={entry.line}
                                     fill="none"
-                                    stroke={colorFor(index)}
-                                    strokeWidth={2}
+                                    stroke={entry.color}
+                                    strokeWidth={2.6}
                                     strokeLinejoin="round"
                                     strokeLinecap="round"
                                 />
                             ) : "")}
                             {activeTime !== undefined ? (
-                                <line x1={getX(activeTime)} y1={PADDING_TOP} x2={getX(activeTime)} y2={HEIGHT - PADDING_BOTTOM} className="stroke-white opacity-40 stroke-1" />
+                                <line x1={getX(activeTime)} y1={PADDING_TOP} x2={getX(activeTime)} y2={baseY} stroke="var(--foreground)" strokeOpacity={0.35} strokeWidth={1} />
                             ) : ""}
-                            {players.map((player, index) => player.points.map((point, pointIndex) => {
-                                const isActive = activeTime !== undefined && point.time === activeTime
-                                const showDot = player.points.length <= ALL_DOTS_LIMIT || isActive || pointIndex === 0 || pointIndex === player.points.length - 1
-                                if (!showDot) return null
+                            {series.map(entry => {
+                                const lastPoint = entry.player.points[entry.player.points.length - 1]
+                                const activeRating = activeTime !== undefined ? ratingAt(entry.player.points, activeTime) : null
 
                                 return (
-                                    <circle
-                                        key={`${player.username}-${pointIndex}-${point.time}`}
-                                        cx={getX(point.time)}
-                                        cy={getY(point.rating)}
-                                        r={isActive ? 5 : 2.8}
-                                        fill={colorFor(index)}
-                                        stroke={isActive ? "var(--foreground)" : "var(--evaluationBarBlack)"}
-                                        strokeWidth={isActive ? 2 : 1}
-                                    >
-                                        <title>{`${player.username} · ${formatReportDate(point.time)} · ${point.rating} ${timeClassLabel} rating`}</title>
-                                    </circle>
+                                    <g key={`dots-${entry.index}`}>
+                                        {lastPoint && activeTime !== lastPoint.time ? (
+                                            <circle
+                                                cx={getX(lastPoint.time)}
+                                                cy={getY(lastPoint.rating)}
+                                                r={3.2}
+                                                fill={entry.color}
+                                                stroke="var(--evaluationBarBlack)"
+                                                strokeWidth={1.5}
+                                            >
+                                                <title>{`${entry.player.username} · ${formatReportDate(lastPoint.time)} · ${lastPoint.rating} ${timeClassLabel} rating`}</title>
+                                            </circle>
+                                        ) : ""}
+                                        {activeTime !== undefined && activeRating !== null ? (
+                                            <circle
+                                                cx={getX(activeTime)}
+                                                cy={getY(activeRating)}
+                                                r={5}
+                                                fill={entry.color}
+                                                stroke="var(--foreground)"
+                                                strokeWidth={2}
+                                            >
+                                                <title>{`${entry.player.username} · ${formatReportDate(activeTime)} · ${activeRating} ${timeClassLabel} rating`}</title>
+                                            </circle>
+                                        ) : ""}
+                                    </g>
                                 )
-                            }))}
+                            })}
                         </svg>
                     </div>
-                    <div className="flex flex-row flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-foregroundGrey">
-                        <span>{formatReportDate(startTime)}</span>
-                        <span>{formatReportDate(endTime)}</span>
+                    <div className="flex flex-row justify-between gap-2 px-1 text-[11px] text-foregroundGrey">
+                        <span>{formatReportDate(startTime, false)}</span>
+                        <span>{formatReportDate(startTime + timeSpan / 2, false)}</span>
+                        <span>{formatReportDate(endTime, false)}</span>
                     </div>
                 </>
             ) : (
@@ -248,22 +325,6 @@ function RatingHistoryChart(props: { compare: AppliedCompare }) {
                     No rated {timeClassLabel.toLowerCase()} games for these players in this range. Try another time category or a longer range.
                 </div>
             )}
-            <div className="flex flex-col gap-1 text-xs text-foregroundGrey">
-                {players.map((player, index) => {
-                    const first = player.points[0]
-                    const latest = player.points[player.points.length - 1]
-
-                    return (
-                        <span key={player.username} className="flex flex-row flex-wrap items-center gap-x-1.5 min-w-0">
-                            <span className="h-2 w-2 min-w-[8px] rounded-full" style={{ backgroundColor: colorFor(index) }} />
-                            <span className="font-bold text-foreground truncate max-w-[170px]" title={player.username}>{player.username}</span>
-                            <span>{first && latest
-                                ? `${first.rating} → ${latest.rating} (${signed(latest.rating - first.rating)}) · ${player.points.length} rated ${timeClassLabel.toLowerCase()} ${player.points.length === 1 ? "game" : "games"}`
-                                : `no rated ${timeClassLabel.toLowerCase()} games in this range`}</span>
-                        </span>
-                    )
-                })}
-            </div>
         </div>
     )
 }
@@ -394,137 +455,144 @@ export default function RatingCompare() {
     }
 
     return (
-        <section id="rating-compare" className="flex flex-col gap-3 scroll-mt-4">
-            <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-3">
-                <div className="flex flex-col gap-0.5">
-                    <h2 className="font-extrabold text-lg text-foreground">Compare Chess.com ratings</h2>
-                    <p className="text-xs text-foregroundGrey leading-snug">
-                        Compare the real Chess.com rating over time for 2 to 4 players. Pick any time category: bullet, blitz, rapid or daily. No game scan is needed.
-                    </p>
-                </div>
-                <form onSubmit={runCompare} className="flex flex-col gap-2">
-                    <div className="grid grid-cols-1 vertical:grid-cols-2 gap-2">
-                        {names.map((name, index) => (
-                            <div key={index} className="flex flex-row items-center gap-2 min-w-0">
-                                <label htmlFor={`rating-compare-player-${index}`} className="sr-only">Player {index + 1} Chess.com username</label>
-                                <input
-                                    id={`rating-compare-player-${index}`}
-                                    type="text"
-                                    value={name}
-                                    onChange={event => changeName(index, event.currentTarget.value)}
-                                    disabled={running}
-                                    spellCheck={false}
-                                    autoCapitalize="none"
-                                    autoComplete="off"
-                                    placeholder={`Chess.com username${index >= MIN_PLAYERS ? " (optional)" : ""}`}
-                                    className="w-full h-11 px-3 flex items-center transition-colors text-sm font-bold rounded-borderRoundness border-border hover:border-borderHighlighted focus:border-borderHighlighted border-solid border-[1px] bg-backgroundBoxBox outline-none placeholder:text-placeholder placeholder:font-normal disabled:opacity-60"
-                                />
-                                {index >= MIN_PLAYERS ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => removePlayer(index)}
-                                        disabled={running}
-                                        aria-label={`Remove player ${index + 1}`}
-                                        title="Remove player"
-                                        className="h-11 w-11 min-w-[44px] rounded-borderRoundness bg-backgroundBoxBox text-lg font-extrabold text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                                    >
-                                        ×
-                                    </button>
-                                ) : ""}
-                            </div>
-                        ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs uppercase tracking-wide font-bold text-foregroundGrey">Time category</span>
-                        {RATING_TIME_CLASSES.map(option => {
-                            const selected = timeClass === option.id
-
-                            return (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    disabled={running}
-                                    aria-pressed={selected}
-                                    onClick={() => changeTimeClass(option.id)}
-                                    className={`px-3 py-2 rounded-borderRoundness text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${selected ? "bg-backgroundBoxBoxHighlighted text-black" : "bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted"}`}
-                                >
-                                    {option.label}
-                                </button>
-                            )
-                        })}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs uppercase tracking-wide font-bold text-foregroundGrey">Time range</span>
-                        {RATING_RANGES.map(option => {
-                            const selected = range === option.id
-
-                            return (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    title={option.title}
-                                    disabled={running}
-                                    aria-pressed={selected}
-                                    onClick={() => changeRange(option.id)}
-                                    className={`px-3 py-2 rounded-borderRoundness text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${selected ? "bg-backgroundBoxBoxHighlighted text-black" : "bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted"}`}
-                                >
-                                    {option.label}
-                                </button>
-                            )
-                        })}
-                    </div>
-                    <div className="flex flex-row flex-wrap items-center gap-2">
-                        {names.length < MAX_PLAYERS ? (
-                            <button
-                                type="button"
-                                onClick={addPlayer}
-                                disabled={running}
-                                className="h-11 px-4 rounded-borderRoundness text-sm font-extrabold bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
-                            >
-                                + Add player
-                            </button>
-                        ) : ""}
-                        <button
-                            type="submit"
-                            disabled={running}
-                            className="h-11 px-4 rounded-borderRoundness text-sm font-extrabold bg-backgroundBoxBoxHighlighted hover:bg-backgroundBoxBoxHighlightedHover transition-colors disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
-                        >
-                            {running ? "Comparing…" : "Compare ratings"}
-                        </button>
-                        <span className="text-xs text-foregroundGrey">2 to 4 usernames · saved archive data is reused</span>
-                    </div>
-                </form>
+        <div className="w-full max-w-[1050px] mx-auto flex flex-col gap-4 py-2">
+            <div className="flex flex-col gap-1">
+                <h1 className="text-3xl font-extrabold text-foreground">Elo compare</h1>
+                <p className="text-foregroundGrey">Compare real Chess.com ratings over time for 2 to 4 players in any time category. No game scan is needed.</p>
             </div>
 
-            {running ? (
-                <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-2">
-                    <div className="flex flex-row justify-between items-baseline gap-2">
-                        <span className="font-extrabold">Loading Chess.com ratings</span>
-                        <span className="text-sm font-bold text-foregroundGrey">{totalMonths > 0 ? `${checkedMonths} / ${totalMonths} months` : ""}</span>
+            <section id="rating-compare" className="flex flex-col gap-3 scroll-mt-4">
+                <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-3">
+                    <div className="flex flex-col gap-0.5">
+                        <h2 className="font-extrabold text-lg text-foreground">Compare Chess.com ratings</h2>
+                        <p className="text-xs text-foregroundGrey leading-snug">
+                            Pick any time category: bullet, blitz, rapid or daily. Ratings come from the rated standard games in the player&apos;s Chess.com archives.
+                        </p>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-backgroundBoxBox overflow-hidden">
-                        <div className="h-full bg-backgroundBoxBoxHighlighted transition-[width] duration-150" style={{ width: `${progressPercent}%` }} />
-                    </div>
-                    <div className="flex flex-row flex-wrap justify-between items-center gap-2 text-sm text-foregroundGrey">
-                        <span className="min-w-0 truncate">Reading game archives from Chess.com…</span>
-                        <button type="button" onClick={cancelCompare} className="px-3 py-1.5 rounded-borderRoundness bg-backgroundBoxBox text-sm font-bold text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors">
-                            Cancel
-                        </button>
-                    </div>
+                    <form onSubmit={runCompare} className="flex flex-col gap-2">
+                        <div className="grid grid-cols-1 vertical:grid-cols-2 gap-2">
+                            {names.map((name, index) => (
+                                <div key={index} className="flex flex-row items-center gap-2 min-w-0">
+                                    <label htmlFor={`rating-compare-player-${index}`} className="sr-only">Player {index + 1} Chess.com username</label>
+                                    <input
+                                        id={`rating-compare-player-${index}`}
+                                        type="text"
+                                        value={name}
+                                        onChange={event => changeName(index, event.currentTarget.value)}
+                                        disabled={running}
+                                        spellCheck={false}
+                                        autoCapitalize="none"
+                                        autoComplete="off"
+                                        placeholder={`Chess.com username${index >= MIN_PLAYERS ? " (optional)" : ""}`}
+                                        className="w-full h-11 px-3 flex items-center transition-colors text-sm font-bold rounded-borderRoundness border-border hover:border-borderHighlighted focus:border-borderHighlighted border-solid border-[1px] bg-backgroundBoxBox outline-none placeholder:text-placeholder placeholder:font-normal disabled:opacity-60"
+                                    />
+                                    {index >= MIN_PLAYERS ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => removePlayer(index)}
+                                            disabled={running}
+                                            aria-label={`Remove player ${index + 1}`}
+                                            title="Remove player"
+                                            className="h-11 w-11 min-w-[44px] rounded-borderRoundness bg-backgroundBoxBox text-lg font-extrabold text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                                        >
+                                            ×
+                                        </button>
+                                    ) : ""}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs uppercase tracking-wide font-bold text-foregroundGrey">Time category</span>
+                            {RATING_TIME_CLASSES.map(option => {
+                                const selected = timeClass === option.id
+
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        disabled={running}
+                                        aria-pressed={selected}
+                                        onClick={() => changeTimeClass(option.id)}
+                                        className={`px-3 py-2 rounded-borderRoundness text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${selected ? "bg-backgroundBoxBoxHighlighted text-black" : "bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted"}`}
+                                    >
+                                        {option.label}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs uppercase tracking-wide font-bold text-foregroundGrey">Time range</span>
+                            {RATING_RANGES.map(option => {
+                                const selected = range === option.id
+
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        title={option.title}
+                                        disabled={running}
+                                        aria-pressed={selected}
+                                        onClick={() => changeRange(option.id)}
+                                        className={`px-3 py-2 rounded-borderRoundness text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${selected ? "bg-backgroundBoxBoxHighlighted text-black" : "bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted"}`}
+                                    >
+                                        {option.label}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                        <div className="flex flex-row flex-wrap items-center gap-2">
+                            {names.length < MAX_PLAYERS ? (
+                                <button
+                                    type="button"
+                                    onClick={addPlayer}
+                                    disabled={running}
+                                    className="h-11 px-4 rounded-borderRoundness text-sm font-extrabold bg-backgroundBoxBox text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+                                >
+                                    + Add player
+                                </button>
+                            ) : ""}
+                            <button
+                                type="submit"
+                                disabled={running}
+                                className="h-11 px-4 rounded-borderRoundness text-sm font-extrabold bg-backgroundBoxBoxHighlighted hover:bg-backgroundBoxBoxHighlightedHover transition-colors disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+                            >
+                                {running ? "Comparing…" : "Compare ratings"}
+                            </button>
+                            <span className="text-xs text-foregroundGrey">2 to 4 usernames · saved archive data is reused</span>
+                        </div>
+                    </form>
                 </div>
-            ) : ""}
 
-            {error ? (
-                <div className="bg-lossRed text-white rounded-borderRoundness p-3 font-bold text-sm" role="alert">{error}</div>
-            ) : ""}
+                {running ? (
+                    <div className="bg-backgroundBox rounded-borderRoundness p-4 flex flex-col gap-2">
+                        <div className="flex flex-row justify-between items-baseline gap-2">
+                            <span className="font-extrabold">Loading Chess.com ratings</span>
+                            <span className="text-sm font-bold text-foregroundGrey">{totalMonths > 0 ? `${checkedMonths} / ${totalMonths} months` : ""}</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-backgroundBoxBox overflow-hidden">
+                            <div className="h-full bg-backgroundBoxBoxHighlighted transition-[width] duration-150" style={{ width: `${progressPercent}%` }} />
+                        </div>
+                        <div className="flex flex-row flex-wrap justify-between items-center gap-2 text-sm text-foregroundGrey">
+                            <span className="min-w-0 truncate">Reading game archives from Chess.com…</span>
+                            <button type="button" onClick={cancelCompare} className="px-3 py-1.5 rounded-borderRoundness bg-backgroundBoxBox text-sm font-bold text-foregroundGrey hover:bg-backgroundBoxBoxHover hover:text-foregroundHighlighted transition-colors">
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                ) : ""}
 
-            {applied ? (
-                <RatingHistoryChart compare={applied} />
-            ) : !running ? (
-                <p className="text-xs text-foregroundGrey">
-                    No comparison yet. Enter two to four usernames, pick a time category and compare their real Chess.com ratings over time.
-                </p>
-            ) : ""}
-        </section>
+                {error ? (
+                    <div className="bg-lossRed text-white rounded-borderRoundness p-3 font-bold text-sm" role="alert">{error}</div>
+                ) : ""}
+
+                {applied ? (
+                    <RatingHistoryChart compare={applied} />
+                ) : !running ? (
+                    <p className="text-xs text-foregroundGrey">
+                        No comparison yet. Enter two to four usernames, pick a time category and compare their real Chess.com ratings over time.
+                    </p>
+                ) : ""}
+            </section>
+        </div>
     )
 }

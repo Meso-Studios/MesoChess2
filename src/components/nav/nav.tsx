@@ -13,6 +13,7 @@ import Puzzle from "../svg/puzzle"
 import Book from "../svg/book"
 import Lens from "../svg/lens"
 import BoardIcon from "../svg/boardIcon"
+import CompareTrend from "../svg/compareTrend"
 
 export const DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=S8SWJBNYZ2WFW"
 
@@ -94,6 +95,10 @@ export default function Nav() {
                     <Link draggable={false} prefetch={false} href="/report" aria-label="Player report" title="Player report" onMouseEnter={() => setOpenedMenu(null)} className="group text-lg outline-none font-bold navTop:px-3 navTop:py-2 p-1.5 hover:bg-backgroundBoxHover hover:text-foregroundHighlighted transition-colors flex flex-row gap-2">
                         <Chart class="fill-foregroundGrey group-hover:fill-foregroundHighlighted transition-colors" size={30} />
                         <div className="h-fit w-fit reduceNav:block hidden">Report</div>
+                    </Link>
+                    <Link draggable={false} prefetch={false} href="/compare" aria-label="Elo compare" title="Elo compare" onMouseEnter={() => setOpenedMenu(null)} className="group text-lg outline-none font-bold navTop:px-3 navTop:py-2 p-1.5 hover:bg-backgroundBoxHover hover:text-foregroundHighlighted transition-colors flex flex-row gap-2">
+                        <CompareTrend class="fill-foregroundGrey group-hover:fill-foregroundHighlighted transition-colors" size={30} />
+                        <div className="h-fit w-fit reduceNav:block hidden">Elo compare</div>
                     </Link>
                     <Link draggable={false} prefetch={false} href="/fair-play" aria-label="Cheating indicator" title="Cheating indicator" onMouseEnter={() => setOpenedMenu(null)} className="group text-lg outline-none font-bold navTop:px-3 navTop:py-2 p-1.5 hover:bg-backgroundBoxHover hover:text-foregroundHighlighted transition-colors flex flex-row gap-2">
                         <Lens class="fill-foregroundGrey group-hover:fill-foregroundHighlighted transition-colors" size={30} />
