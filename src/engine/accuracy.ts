@@ -1,3 +1,4 @@
+import { winChance } from "./expectedPoints"
 import type { moveRating } from "./ratings"
 
 export interface AccuracyMove {
@@ -9,6 +10,8 @@ export interface AccuracyMove {
     // True when the move delivered checkmate. The winner is the side that
     // just moved, which is stored in the sign of whiteEval.
     checkmate?: boolean,
+    // Expected points lost, set by the move rating.
+    pointsLost?: number,
 }
 
 type Board = ({ type: string, color: 'w' | 'b' } | null)[][]
@@ -60,19 +63,12 @@ const SMOOTHING = 0.4
 const ACCURACY_SCALE = 103.1668
 const ACCURACY_DECAY = 0.04354
 const ACCURACY_OFFSET = 3.1669
-const MISSED_MATE_ACCURACY_CAP = 55
-// A forced mate scores by distance, not as a flat 100% win. Mate in 1 is a sure
-// win, and each extra move lowers the win chance by one point, down to a cap.
-// The losing side gets the same small edge back, so a slow mate costs a little
-// accuracy and a quick one scores higher.
-const MATE_DISTANCE_STEP = 0.01
-const MATE_MAX_DISTANCE = 20
 
 // Game rating calibration. Accuracy sets the base of the scale (90% accuracy is
 // around 2400 Elo) and the moves actually played nudge it up or down. Accuracy
 // already reflects the cost of errors, so the move deltas are small: brilliants
-// and great moves add a little, basic moves cost a little, and mistakes,
-// blunders and critical moves cost more. The result is then blended with a
+// and great moves add a little, inaccuracies cost a little, and mistakes,
+// misses, blunders and critical moves cost more. The result is then blended with a
 // prior built from the two players' ratings.
 export const RATING_EVENT_DELTAS: Partial<Record<moveRating, number>> = {
     terminalBrilliant: 80,
@@ -82,11 +78,13 @@ export const RATING_EVENT_DELTAS: Partial<Record<moveRating, number>> = {
     tricky: 0,
     tactical: 5,
     best: 3,
+    excellent: 0,
     good: 0,
     book: 0,
     forced: 0,
-    basic: -3,
+    inaccuracy: -6,
     mistake: -20,
+    miss: -20,
     blunder: -50,
     critical: -70,
 }
@@ -152,36 +150,18 @@ export function avg(values: number[]) {
     return values.reduce((total, value) => total + value, 0) / values.length
 }
 
-// Win chance for White when one side has a forced mate in N moves. The step
-// gets smaller than a normal eval edge on purpose: the mate is still forced,
-// so only the distance changes how sure the win is.
-function mateWinProbabilityForWhite(mateInWhite: number) {
-    const distance = Math.min(Math.max(Math.abs(mateInWhite), 1), MATE_MAX_DISTANCE)
-    const edge = MATE_DISTANCE_STEP * (distance - 1)
-    return mateInWhite > 0 ? 1 - edge : edge
-}
-
-// A missed mate costs more when the mate was close. The cap is lower for a
-// mate in 1 or 2 because the chance was clear.
-function missedMateAccuracyCap(mateBefore: number) {
-    const distance = Math.abs(mateBefore)
-    if (distance <= 1) return 45
-    if (distance === 2) return 50
-    return MISSED_MATE_ACCURACY_CAP
-}
-
 export function evalToWhiteWinProbability(move: AccuracyMove): number | null {
     if (move.checkmate) return (move.whiteEval ?? 0) > 0 ? 1 : 0
 
     if (move.mateInWhite !== undefined && move.mateInWhite !== null) {
         if (move.mateInWhite === 0) return null
-        return mateWinProbabilityForWhite(move.mateInWhite)
+        return move.mateInWhite > 0 ? 1 : 0
     }
 
     if (move.whiteEval === undefined || move.whiteEval === null) return null
 
     const clampedEval = clamp(move.whiteEval, -10, 10)
-    return 1 / (1 + Math.pow(10, -clampedEval / 4))
+    return winChance(clampedEval)
 }
 
 function winProbabilityForMover(move: AccuracyMove, mover: 'w' | 'b') {
@@ -189,12 +169,6 @@ function winProbabilityForMover(move: AccuracyMove, mover: 'w' | 'b') {
     if (whiteProbability === null) return null
 
     return mover === 'w' ? whiteProbability : 1 - whiteProbability
-}
-
-function mateForMover(move: AccuracyMove, mover: 'w' | 'b') {
-    if (move.mateInWhite === undefined || move.mateInWhite === null) return null
-
-    return mover === 'w' ? move.mateInWhite : -move.mateInWhite
 }
 
 // Evaluation in pawns from the mover's point of view. Mate is treated as a
@@ -230,17 +204,8 @@ export function getMoveAccuracy(previousMove: AccuracyMove, currentMove: Accurac
     // Lichess-style accuracy curve: a 10% win-probability drop is already a
     // significant error, so the loss is measured in percentage points and
     // decays exponentially instead of being subtracted linearly.
-    const winProbabilityDrop = Math.max(0, moverBefore - moverAfter) * 100
-    let accuracy = ACCURACY_SCALE * Math.exp(-ACCURACY_DECAY * winProbabilityDrop) - ACCURACY_OFFSET
-
-    // A missed forced mate often looks harmless in centipawns, so cap it
-    // explicitly when the mover had mate and no longer has one. A close mate
-    // costs more than a long one. Delivering checkmate is not a missed mate.
-    const mateBefore = mateForMover(previousMove, mover)
-    const mateAfter = mateForMover(currentMove, mover)
-    if (!currentMove.checkmate && mateBefore !== null && mateBefore > 0 && (mateAfter === null || mateAfter <= 0)) {
-        accuracy = Math.min(accuracy, missedMateAccuracyCap(mateBefore))
-    }
+    const winProbabilityDrop = (currentMove.pointsLost ?? Math.max(0, moverBefore - moverAfter)) * 100
+    const accuracy = ACCURACY_SCALE * Math.exp(-ACCURACY_DECAY * winProbabilityDrop) - ACCURACY_OFFSET
 
     return {
         accuracy: clamp(accuracy, 0, 100),
@@ -545,10 +510,11 @@ export function getRatingPhase(accuracy: number[]): { rating: moveRating | null,
     const average = avg(accuracy)
 
     let rating: moveRating
-    if (average >= 92) rating = 'great'
-    else if (average >= 85) rating = 'best'
-    else if (average >= 75) rating = 'good'
-    else if (average >= 60) rating = 'basic'
+    if (average >= 95) rating = 'great'
+    else if (average >= 90) rating = 'best'
+    else if (average >= 82) rating = 'excellent'
+    else if (average >= 72) rating = 'good'
+    else if (average >= 60) rating = 'inaccuracy'
     else if (average >= 42) rating = 'mistake'
     else if (average >= 22) rating = 'blunder'
     else rating = 'critical'

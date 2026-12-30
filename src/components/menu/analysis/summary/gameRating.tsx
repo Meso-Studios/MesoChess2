@@ -40,7 +40,7 @@ function GameRating(props: { reducedSummary: boolean, accuracy: { w: number, b: 
         const prior = hasRatings
             ? ` The result is blended with a prior from the players' ratings: ${RATING_PRIOR_OPPONENT_WEIGHT * 100}% opponent rating and ${RATING_PRIOR_PLAYER_WEIGHT * 100}% own rating when both are known, with more weight on the prior in short games (${RATING_PRIOR_MOVES} prior moves).`
             : ` Short games lean toward ${BASE_ELO_ANCHOR} Elo until the players' ratings are known.`
-        return `Base rating from accuracy (${BASE_ACCURACY_ANCHOR}% is about ${BASE_ELO_ANCHOR} Elo), then adjusted for the moves played: brilliants and great moves add, basic moves cost a little, mistakes, blunders and critical moves cost more.${prior} ${count} rated moves.`
+        return `Base rating from accuracy (${BASE_ACCURACY_ANCHOR}% is about ${BASE_ELO_ANCHOR} Elo), then adjusted for the moves played: brilliants and great moves add, inaccuracies cost a little, mistakes, misses, blunders and critical moves cost more.${prior} ${count} rated moves.`
     }
 
     function phaseCell(phaseId: accuracyPhaseId, color: "w" | "b") {
