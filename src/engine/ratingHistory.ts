@@ -2,7 +2,7 @@ import { ReportError, fetchReportArchiveGames, fetchReportArchives } from "./pla
 
 export type RatingTimeClass = "bullet" | "blitz" | "rapid" | "daily"
 
-export type RatingRange = "3m" | "6m" | "12m" | "all"
+export type RatingRange = "1w" | "1m" | "3m" | "all"
 
 export const RATING_TIME_CLASSES: { id: RatingTimeClass, label: string }[] = [
     { id: "bullet", label: "Bullet" },
@@ -12,9 +12,9 @@ export const RATING_TIME_CLASSES: { id: RatingTimeClass, label: string }[] = [
 ]
 
 export const RATING_RANGES: { id: RatingRange, label: string, title: string, days: number | null }[] = [
-    { id: "3m", label: "Past 3 months", title: "Games finished in the last 3 months", days: 90 },
-    { id: "6m", label: "Past 6 months", title: "Games finished in the last 6 months", days: 180 },
-    { id: "12m", label: "Past 12 months", title: "Games finished in the last 12 months", days: 365 },
+    { id: "1w", label: "1 week", title: "Games finished in the last 7 days", days: 7 },
+    { id: "1m", label: "1 month", title: "Games finished in the last 30 days", days: 30 },
+    { id: "3m", label: "3 months", title: "Games finished in the last 3 months", days: 90 },
     { id: "all", label: "All time", title: "Every archived month on the account", days: null },
 ]
 

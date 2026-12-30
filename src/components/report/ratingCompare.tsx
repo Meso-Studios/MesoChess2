@@ -332,7 +332,7 @@ function RatingHistoryChart(props: { compare: AppliedCompare }) {
 export default function RatingCompare() {
     const [names, setNames] = useState<string[]>(["", ""])
     const [timeClass, setTimeClass] = useState<RatingTimeClass>("blitz")
-    const [range, setRange] = useState<RatingRange>("12m")
+    const [range, setRange] = useState<RatingRange>("3m")
     const [status, setStatus] = useState<"idle" | "loading" | "done">("idle")
     const [applied, setApplied] = useState<AppliedCompare | null>(null)
     const [submitted, setSubmitted] = useState<string[]>([])
