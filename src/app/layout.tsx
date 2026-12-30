@@ -2,11 +2,15 @@ import type { Metadata } from "next"
 import "./globals.css"
 import CoiServiceWorker from "@/components/coiServiceWorker"
 
-import { Roboto } from 'next/font/google'
+import localFont from 'next/font/local'
 
-const roboto = Roboto({
-  subsets: ['latin'],
-  weight: ['400', '700', '900'],
+const roboto = localFont({
+  src: [
+    { path: './fonts/roboto-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/roboto-700.woff2', weight: '700', style: 'normal' },
+    { path: './fonts/roboto-900.woff2', weight: '900', style: 'normal' },
+  ],
+  display: 'swap',
 })
 
 export const metadata: Metadata = {
