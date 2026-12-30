@@ -1,6 +1,6 @@
 import { Chess } from "chess.js"
 import { cacheDelete, cacheGet, cacheSet } from "./cache"
-import { avg, evalToWhiteWinProbability, getAccuracyModel, MIN_RATED_MOVES } from "./accuracy"
+import { groupAccuracy, evalToWhiteWinProbability, getAccuracyModel, MIN_RATED_MOVES } from "./accuracy"
 import { getRatingLabel } from "./ratings"
 import type { move, result } from "./stockfish"
 import type { moveRating } from "./ratings"
@@ -250,7 +250,7 @@ export function buildReviewFacts({ moves, players, result, openingName }: Review
             if (values.length < MIN_RATED_MOVES) continue
             phaseRatings.push({
                 text: `${color === "w" ? whiteName : blackName} ${phase.label}`,
-                accuracy: avg(values),
+                accuracy: groupAccuracy(values),
             })
         }
     }

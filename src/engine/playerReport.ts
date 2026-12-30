@@ -1,4 +1,4 @@
-import { accuracyToElo, accuracyToPhaseElo, avg, getAccuracyModel, MIN_RATED_MOVES, ratingEventCounts } from "./accuracy"
+import { accuracyToElo, accuracyToPhaseElo, groupAccuracy, getAccuracyModel, MIN_RATED_MOVES, ratingEventCounts } from "./accuracy"
 import type { accuracyStateSummary } from "./accuracy"
 import { buildEstimatedSkillSummary, buildSkillSummary } from "./skillIndex"
 import type { ReportSkillSummary, SkillLookbackGame } from "./skillIndex"
@@ -758,7 +758,7 @@ export async function analyzeReportGame(worker: Worker | Worker[], game: ChessCo
         const values = model.phases[phase][color]
         const phaseEvents = model.phaseEvents[phase][color]
         const moves = values.length
-        const phaseAccuracy = moves >= MIN_RATED_MOVES ? avg(values) : null
+        const phaseAccuracy = moves >= MIN_RATED_MOVES ? groupAccuracy(values) : null
 
         return {
             accuracy: phaseAccuracy,

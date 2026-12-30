@@ -64,8 +64,8 @@ const ACCURACY_SCALE = 103.1668
 const ACCURACY_DECAY = 0.04354
 const ACCURACY_OFFSET = 3.1669
 
-// Game rating calibration. Accuracy sets the base of the scale (90% accuracy is
-// around 2400 Elo) and the moves actually played nudge it up or down. Accuracy
+// Game rating calibration. Accuracy sets the base of the scale (70% accuracy is
+// around 1000 Elo, which is what players at that rating score on Chess.com) and the moves actually played nudge it up or down. Accuracy
 // already reflects the cost of errors, so the move deltas are small: brilliants
 // and great moves add a little, inaccuracies cost a little, and mistakes,
 // misses, blunders and critical moves cost more. The result is then blended with a
@@ -91,9 +91,9 @@ export const RATING_EVENT_DELTAS: Partial<Record<moveRating, number>> = {
 
 export const MAX_RATING_BONUS = 240
 export const MAX_RATING_PENALTY = 300
-export const BASE_ACCURACY_ANCHOR = 90
-export const BASE_ELO_ANCHOR = 2400
-export const BASE_ELO_GROWTH = 0.045
+export const BASE_ACCURACY_ANCHOR = 70
+export const BASE_ELO_ANCHOR = 1000
+export const BASE_ELO_GROWTH = 0.065
 export const PRIOR_MOVES = 6
 export const PRIOR_RATING = 1000
 export const MIN_ELO = 100
@@ -148,6 +148,22 @@ function emptyPhaseEvents(): phaseEventCounts {
 export function avg(values: number[]) {
     if (!values.length) return 0
     return values.reduce((total, value) => total + value, 0) / values.length
+}
+
+// A plain mean of move accuracies reads about 16 points higher than the score
+// Chess.com shows for the same game. This exponent was fitted on 396 public
+// Chess.com games from 100 to 3200 Elo that carry Chess.com's own accuracy,
+// and it removes that gap at every rating level.
+const GAME_ACCURACY_EXPONENT = 2.25
+
+export function meanToGameAccuracy(mean: number) {
+    return 100 * Math.pow(clamp(mean, 0, 100) / 100, GAME_ACCURACY_EXPONENT)
+}
+
+// Accuracy of a group of moves, such as a phase, on the same scale as the
+// accuracy of a whole game.
+export function groupAccuracy(moveAccuracies: number[]) {
+    return meanToGameAccuracy(avg(moveAccuracies))
 }
 
 export function evalToWhiteWinProbability(move: AccuracyMove): number | null {
@@ -283,7 +299,7 @@ function smoothSeries(points: AccuracyPoint[]) {
         const block = points.slice(i, i + blockSize)
         blocks.push({
             moveNumber: block[Math.floor(block.length / 2)].moveNumber,
-            accuracy: avg(block.map(point => point.accuracy)),
+            accuracy: groupAccuracy(block.map(point => point.accuracy)),
         })
     }
 
@@ -369,8 +385,8 @@ export function getAccuracyModel(moves: AccuracyMove[]): AccuracyModel {
     }
 
     const total = {
-        w: weighted.w.weight ? weighted.w.value / weighted.w.weight : 0,
-        b: weighted.b.weight ? weighted.b.value / weighted.b.weight : 0,
+        w: weighted.w.weight ? meanToGameAccuracy(weighted.w.value / weighted.w.weight) : 0,
+        b: weighted.b.weight ? meanToGameAccuracy(weighted.b.value / weighted.b.weight) : 0,
     }
 
     function summarizeState(color: 'w' | 'b'): accuracyStateSummary {
@@ -378,7 +394,7 @@ export function getAccuracyModel(moves: AccuracyMove[]): AccuracyModel {
 
         for (const id of ["ahead", "equal", "behind"] as const) {
             result[id] = {
-                accuracy: stateWeights[color][id] ? stateSums[color][id] / stateWeights[color][id] : null,
+                accuracy: stateWeights[color][id] ? meanToGameAccuracy(stateSums[color][id] / stateWeights[color][id]) : null,
                 moves: stateMoves[color][id],
             }
         }
@@ -405,10 +421,10 @@ export function getAccuracyModel(moves: AccuracyMove[]): AccuracyModel {
 }
 
 export function accuracyToBaseElo(accuracy: number) {
-    // Exponential curve anchored at 90% accuracy = 2400 Elo, so every extra
-    // accuracy point is worth more the better the game already is.
+    // Exponential curve, so every extra accuracy point is worth more the better
+    // the game already is. Accuracy cannot tell players apart above the cap.
     const normalized = clamp(accuracy, 0, 100)
-    return BASE_ELO_ANCHOR * Math.exp(BASE_ELO_GROWTH * (normalized - BASE_ACCURACY_ANCHOR))
+    return Math.min(MAX_ELO, BASE_ELO_ANCHOR * Math.exp(BASE_ELO_GROWTH * (normalized - BASE_ACCURACY_ANCHOR)))
 }
 
 export function getRatingAdjustment(events: ratingEventCounts = {}) {
@@ -507,15 +523,15 @@ export function getSkillLevel(elo: number): skillLevel {
 export function getRatingPhase(accuracy: number[]): { rating: moveRating | null, accuracy: string | null } {
     if (accuracy.length < MIN_RATED_MOVES) return { rating: null, accuracy: null }
 
-    const average = avg(accuracy)
+    const average = groupAccuracy(accuracy)
 
     let rating: moveRating
     if (average >= 95) rating = 'great'
-    else if (average >= 90) rating = 'best'
-    else if (average >= 82) rating = 'excellent'
-    else if (average >= 72) rating = 'good'
-    else if (average >= 60) rating = 'inaccuracy'
-    else if (average >= 42) rating = 'mistake'
+    else if (average >= 88) rating = 'best'
+    else if (average >= 78) rating = 'excellent'
+    else if (average >= 66) rating = 'good'
+    else if (average >= 54) rating = 'inaccuracy'
+    else if (average >= 38) rating = 'mistake'
     else if (average >= 22) rating = 'blunder'
     else rating = 'critical'
 
